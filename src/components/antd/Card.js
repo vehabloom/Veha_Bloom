@@ -41,7 +41,10 @@ export default function Card({
         <View style={[styles.header, { borderBottomColor: theme.border }]}>
           <View style={styles.titleWrap}>
             {typeof title === 'string' || typeof title === 'number' ? (
-              <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+              <Text
+                style={[styles.title, { color: theme.text, fontFamily: theme.brandFontFamily }]}
+                numberOfLines={1}
+              >
                 {title}
               </Text>
             ) : (
@@ -51,7 +54,9 @@ export default function Card({
           {extra !== undefined && extra !== null ? (
             <View style={styles.extraWrap}>
               {typeof extra === 'string' || typeof extra === 'number' ? (
-                <Text style={[styles.extraText, { color: theme.primary }]}>{extra}</Text>
+                <Text style={[styles.extraText, { color: theme.primary, fontFamily: theme.fontFamily }]}>
+                  {extra}
+                </Text>
               ) : (
                 extra
               )}

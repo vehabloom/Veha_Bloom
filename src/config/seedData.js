@@ -16,6 +16,16 @@ export const CATEGORIES = [
   ...FANCY_CATEGORIES,
 ];
 
+export const SEED_CATEGORIES = [
+  { id: 'cat1', name: 'Flowering Plants', segment: 'Nursery', icon: 'flower-outline' },
+  { id: 'cat2', name: 'Flowers', segment: 'Nursery', icon: 'rose-outline' },
+  { id: 'cat3', name: 'Medicinal Plants', segment: 'Nursery', icon: 'medkit-outline' },
+  { id: 'cat4', name: 'Foliage Plants', segment: 'Nursery', icon: 'leaf-outline' },
+  { id: 'cat5', name: 'Kitchen Garden', segment: 'Nursery', icon: 'nutrition-outline' },
+  { id: 'cat6', name: 'Fancy Pots', segment: 'Fancy', icon: 'cube-outline' },
+  { id: 'cat7', name: 'Garden Decor', segment: 'Fancy', icon: 'sparkles-outline' },
+];
+
 export const SEED_CUSTOMERS = [
   {
     id: 'c1',

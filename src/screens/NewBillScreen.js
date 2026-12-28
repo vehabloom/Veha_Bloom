@@ -15,6 +15,7 @@ import {
   listCustomers,
   upsertCustomer,
   listItems,
+  listCategories,
   listBills,
   getBillWithItems,
   deleteBill,
@@ -63,6 +64,7 @@ export default function NewBillScreen({ navigation }) {
   const [billModalOpen, setBillModalOpen] = useState(false);
   const [customers, setCustomers] = useState([]);
   const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [drafts, setDrafts] = useState([]);
 
   const [search, setSearch] = useState('');
@@ -110,14 +112,16 @@ export default function NewBillScreen({ navigation }) {
 
   const load = useCallback(async () => {
     try {
-      const [cList, iList, pendingBills] = await Promise.all([
+      const [cList, iList, pendingBills, catList] = await Promise.all([
         listCustomers(),
         listItems(),
         listBills('', { status: 'pending' }),
+        listCategories(),
       ]);
       setCustomers(cList || []);
       setItems(iList || []);
       setDrafts(pendingBills || []);
+      setCategories(catList || []);
     } catch (err) {
       message.error(err?.message || 'Failed to load catalog');
     }
@@ -162,13 +166,23 @@ export default function NewBillScreen({ navigation }) {
   }, [items, segmentFilter]);
 
   const visibleCategories = useMemo(() => {
-    const present = new Set(segmentItems.map((it) => it.category).filter(Boolean));
-    const ordered = CATEGORIES.filter((c) => present.has(c));
-    present.forEach((c) => {
-      if (!ordered.includes(c)) ordered.push(c);
+    const segCats = (
+      categories.length > 0
+        ? categories
+            .filter(
+              (c) => segmentFilter === 'All' || (c.segment || 'Nursery') === segmentFilter
+            )
+            .map((c) => c.name)
+        : CATEGORIES
+    ).filter(Boolean);
+    const list = [...segCats];
+    segmentItems.forEach((it) => {
+      if (it.category && !list.includes(it.category)) {
+        list.push(it.category);
+      }
     });
-    return ['All', ...(ordered.length > 0 ? ordered : CATEGORIES)];
-  }, [segmentItems]);
+    return ['All', ...list];
+  }, [categories, segmentFilter, segmentItems]);
 
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -719,12 +733,15 @@ export default function NewBillScreen({ navigation }) {
           >
             {visibleCategories.map((cat) => {
               const active = selectedCategory === cat;
+              const matchedCat = categories.find((c) => c.name === cat);
               const catIcon =
                 cat === 'All'
                   ? { name: 'sparkles-outline', color: theme.primary }
-                  : getCategoryIcon
-                    ? getCategoryIcon(cat)
-                    : { name: 'leaf-outline', color: theme.primary };
+                  : matchedCat?.icon
+                    ? { name: matchedCat.icon, color: theme.primary }
+                    : getCategoryIcon
+                      ? getCategoryIcon(cat)
+                      : { name: 'leaf-outline', color: theme.primary };
               return (
                 <TouchableOpacity
                   key={cat}

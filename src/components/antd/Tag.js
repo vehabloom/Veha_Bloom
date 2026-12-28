@@ -73,7 +73,7 @@ export default function Tag({ color = 'default', children, style }) {
       ]}
     >
       {isTextChild ? (
-        <Text style={[styles.text, { color: palette.text }]} numberOfLines={1}>
+        <Text style={[styles.text, { color: palette.text, fontFamily: theme.fontFamily }]} numberOfLines={1}>
           {children}
         </Text>
       ) : (

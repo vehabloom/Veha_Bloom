@@ -16,7 +16,7 @@ export default function Statistic({
     <View style={[styles.container, style]}>
       {title !== undefined && title !== null ? (
         typeof title === 'string' || typeof title === 'number' ? (
-          <Text style={[styles.title, { color: theme.muted }]} numberOfLines={1}>
+          <Text style={[styles.title, { color: theme.muted, fontFamily: theme.fontFamily }]} numberOfLines={1}>
             {title}
           </Text>
         ) : (
@@ -27,7 +27,7 @@ export default function Statistic({
       <View style={styles.valueRow}>
         {prefix !== undefined && prefix !== null ? (
           typeof prefix === 'string' || typeof prefix === 'number' ? (
-            <Text style={[styles.affix, { color: theme.text }, valueStyle]}>
+            <Text style={[styles.affix, { color: theme.text, fontFamily: theme.fontFamily }, valueStyle]}>
               {prefix}
             </Text>
           ) : (
@@ -37,19 +37,19 @@ export default function Statistic({
 
         {value !== undefined && value !== null ? (
           typeof value === 'string' || typeof value === 'number' ? (
-            <Text style={[styles.value, { color: theme.text }, valueStyle]}>
+            <Text style={[styles.value, { color: theme.text, fontFamily: theme.fontFamily }, valueStyle]}>
               {value}
             </Text>
           ) : (
             value
           )
         ) : (
-          <Text style={[styles.value, { color: theme.muted }, valueStyle]}>—</Text>
+          <Text style={[styles.value, { color: theme.muted, fontFamily: theme.fontFamily }, valueStyle]}>—</Text>
         )}
 
         {suffix !== undefined && suffix !== null ? (
           typeof suffix === 'string' || typeof suffix === 'number' ? (
-            <Text style={[styles.suffix, { color: theme.muted }]}>{suffix}</Text>
+            <Text style={[styles.suffix, { color: theme.muted, fontFamily: theme.fontFamily }]}>{suffix}</Text>
           ) : (
             <View style={styles.affixNode}>{suffix}</View>
           )

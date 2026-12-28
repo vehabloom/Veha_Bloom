@@ -3,6 +3,7 @@ import { uid } from '../utils';
 import {
   SEED_ITEMS,
   SEED_CUSTOMERS,
+  SEED_CATEGORIES,
   CATEGORIES,
   NURSERY_CATEGORIES,
   FANCY_CATEGORIES,
@@ -18,6 +19,7 @@ import {
 export {
   SEED_ITEMS,
   SEED_CUSTOMERS,
+  SEED_CATEGORIES,
   CATEGORIES,
   NURSERY_CATEGORIES,
   FANCY_CATEGORIES,
@@ -165,6 +167,14 @@ export async function initDb() {
       note TEXT DEFAULT '',
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS categories (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      segment TEXT DEFAULT 'Nursery',
+      icon TEXT DEFAULT '',
+      updated_at INTEGER NOT NULL,
+      synced INTEGER NOT NULL DEFAULT 0
+    );
   `);
 
   for (const sql of MIGRATIONS) {
@@ -254,6 +264,19 @@ export async function initDb() {
             ]
           );
         }
+      }
+    });
+  }
+
+  const catCountRow = await db.getFirstAsync('SELECT COUNT(*) AS cnt FROM categories');
+  if (!catCountRow || catCountRow.cnt === 0) {
+    const now = Date.now();
+    await db.withTransactionAsync(async () => {
+      for (const cat of SEED_CATEGORIES) {
+        await db.runAsync(
+          'INSERT OR IGNORE INTO categories (id,name,segment,icon,updated_at,synced) VALUES (?,?,?,?,?,0)',
+          [cat.id, cat.name, cat.segment || 'Nursery', cat.icon || '', now]
+        );
       }
     });
   }
@@ -404,6 +427,60 @@ export const saveItem = upsertItem;
 export async function deleteItem(id) {
   const db = await getDb();
   await db.runAsync('DELETE FROM items WHERE id = ?', [id]);
+}
+
+// ---------- categories ----------
+export async function listCategories(search = '', segment = '') {
+  const db = await getDb();
+  const clauses = [];
+  const params = [];
+  const seg = String(segment || '').trim();
+  if (seg && seg !== 'All') {
+    clauses.push("COALESCE(NULLIF(segment, ''), 'Nursery') = ?");
+    params.push(seg);
+  }
+  const q = String(search || '').trim();
+  if (q) {
+    const like = `%${q}%`;
+    clauses.push('name LIKE ?');
+    params.push(like);
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  return db.getAllAsync(
+    `SELECT * FROM categories ${where} ORDER BY name COLLATE NOCASE`,
+    params
+  );
+}
+
+export async function upsertCategory(cat) {
+  const db = await getDb();
+  const now = Date.now();
+  const id = cat.id || uid();
+  const record = {
+    id,
+    name: String(cat.name || '').trim(),
+    segment: cat.segment || 'Nursery',
+    icon: cat.icon || '',
+    updated_at: now,
+    synced: 0,
+  };
+  await db.runAsync(
+    `INSERT INTO categories (id,name,segment,icon,updated_at,synced)
+     VALUES (?,?,?,?,?,0)
+     ON CONFLICT(id) DO UPDATE SET
+       name=excluded.name,
+       segment=excluded.segment,
+       icon=excluded.icon,
+       updated_at=excluded.updated_at,
+       synced=0`,
+    [record.id, record.name, record.segment, record.icon, record.updated_at]
+  );
+  return record;
+}
+
+export async function deleteCategory(id) {
+  const db = await getDb();
+  await db.runAsync('DELETE FROM categories WHERE id = ?', [id]);
 }
 
 // ---------- stock_entries ----------
@@ -796,6 +873,7 @@ export async function resetLocalDb() {
       DELETE FROM bills;
       DELETE FROM items;
       DELETE FROM customers;
+      DELETE FROM categories;
       DELETE FROM sync_meta;
     `);
   });

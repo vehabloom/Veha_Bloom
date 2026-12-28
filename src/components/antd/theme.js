@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { useApp } from '../../context/AppContext';
 
 export const DEFAULT_ANT_THEME = {
@@ -10,6 +11,14 @@ export const DEFAULT_ANT_THEME = {
   text: '#1A1A1A',
   muted: '#6b7280',
   border: '#e5e7eb',
+  fontFamily:
+    Platform.OS === 'web'
+      ? '"Plus Jakarta Sans", Poppins, -apple-system, sans-serif'
+      : undefined,
+  brandFontFamily:
+    Platform.OS === 'web'
+      ? 'Poppins, "Plus Jakarta Sans", -apple-system, sans-serif'
+      : undefined,
   radius: { sm: 6, md: 8, pill: 999 },
   isDark: false,
 };

@@ -11,12 +11,30 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { listItems, upsertItem, deleteItem, CATEGORIES } from '../db';
+import {
+  listItems,
+  upsertItem,
+  deleteItem,
+  listCategories,
+  upsertCategory,
+  deleteCategory,
+  CATEGORIES,
+} from '../db';
 import { money } from '../utils';
 import { getItemImageUrl, getCategoryIcon } from '../utils/itemEmojis';
 import { confirmAction } from '../services/platform';
 import OnlineBadge from '../components/OnlineBadge';
-import { Button, Card, Empty, Input, Modal, Tag, message } from '../components/antd';
+import {
+  Button,
+  Card,
+  Empty,
+  Input,
+  Modal,
+  Segmented,
+  Select,
+  Tag,
+  message,
+} from '../components/antd';
 import { useApp } from '../context/AppContext';
 
 const DEFAULT_THEME = {
@@ -34,18 +52,39 @@ const GST_OPTIONS = ['0%', '5%', '12%', '18%', '28%'];
 const UNIT_OPTIONS = ['each', 'pot', 'bunch', 'sapling', 'packet', 'kg'];
 const SEGMENT_FILTERS = ['All', 'Nursery', 'Fancy'];
 const SEGMENT_OPTIONS = ['Nursery', 'Fancy'];
+const TAB_OPTIONS = ['Products', 'Categories'];
+const ICON_OPTIONS = [
+  { label: 'Leaf (leaf-outline)', value: 'leaf-outline' },
+  { label: 'Flower (flower-outline)', value: 'flower-outline' },
+  { label: 'Medicinal (medkit-outline)', value: 'medkit-outline' },
+  { label: 'Nutrition (nutrition-outline)', value: 'nutrition-outline' },
+  { label: 'Sparkles (sparkles-outline)', value: 'sparkles-outline' },
+  { label: 'Cube (cube-outline)', value: 'cube-outline' },
+  { label: 'Price Tag (pricetag-outline)', value: 'pricetag-outline' },
+];
 
 export default function ItemsScreen({ navigation }) {
   const { width } = useWindowDimensions();
   const { refreshTick, triggerRefresh, theme: rawTheme } = useApp();
   const theme = rawTheme || DEFAULT_THEME;
 
+  const [activeTab, setActiveTab] = useState('Products');
   const [items, setItems] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [search, setSearch] = useState('');
   const [segmentFilter, setSegmentFilter] = useState('All');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [loading, setLoading] = useState(true);
   const [failedImages, setFailedImages] = useState({});
+
+  const [catSearch, setCatSearch] = useState('');
+  const [catSegmentFilter, setCatSegmentFilter] = useState('All');
+  const [catModalVisible, setCatModalVisible] = useState(false);
+  const [editingCat, setEditingCat] = useState(null);
+  const [catName, setCatName] = useState('');
+  const [catSegment, setCatSegment] = useState('Nursery');
+  const [catIcon, setCatIcon] = useState('leaf-outline');
+  const [catSaving, setCatSaving] = useState(false);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -67,8 +106,12 @@ export default function ItemsScreen({ navigation }) {
 
   const load = useCallback(async (q = search, cat = selectedCategory) => {
     try {
-      const data = await listItems(q, cat);
+      const [data, cats] = await Promise.all([
+        listItems(q, cat),
+        listCategories(),
+      ]);
       setItems(data);
+      setCategories(cats || []);
     } catch (e) {
       message.error('Failed to load items: ' + (e?.message || String(e)));
     } finally {
@@ -97,11 +140,65 @@ export default function ItemsScreen({ navigation }) {
     return set.size;
   }, [filteredItems]);
 
+  const dynamicCategoryNames = useMemo(() => {
+    const names = categories.map((c) => c.name).filter(Boolean);
+    return names.length > 0 ? names : CATEGORIES;
+  }, [categories]);
+
+  const filterCategories = useMemo(() => {
+    const segCats =
+      categories.length > 0
+        ? categories
+            .filter(
+              (c) => segmentFilter === 'All' || (c.segment || 'Nursery') === segmentFilter
+            )
+            .map((c) => c.name)
+            .filter(Boolean)
+        : CATEGORIES;
+    const list = [...segCats];
+    filteredItems.forEach((it) => {
+      if (it.category && !list.includes(it.category)) {
+        list.push(it.category);
+      }
+    });
+    return ['All', ...list];
+  }, [categories, segmentFilter, filteredItems]);
+
+  const filteredCategoryOptions = useMemo(() => {
+    const bySeg = categories
+      .filter((c) => !segment || (c.segment || 'Nursery') === segment)
+      .map((c) => c.name)
+      .filter(Boolean);
+    if (bySeg.length > 0) return bySeg;
+    return dynamicCategoryNames;
+  }, [categories, segment, dynamicCategoryNames]);
+
+  const filteredCategories = useMemo(() => {
+    const q = catSearch.trim().toLowerCase();
+    return categories.filter((c) => {
+      if (catSegmentFilter !== 'All' && (c.segment || 'Nursery') !== catSegmentFilter) {
+        return false;
+      }
+      if (q) {
+        const cName = (c.name || '').toLowerCase();
+        const cSeg = (c.segment || '').toLowerCase();
+        return cName.includes(q) || cSeg.includes(q);
+      }
+      return true;
+    });
+  }, [categories, catSearch, catSegmentFilter]);
+
   function openAdd() {
+    const defaultSeg = segmentFilter !== 'All' ? segmentFilter : 'Nursery';
+    const segCats = categories
+      .filter((c) => (c.segment || 'Nursery') === defaultSeg)
+      .map((c) => c.name)
+      .filter(Boolean);
+    const defaultCat = segCats[0] || dynamicCategoryNames[0] || '';
     setEditing(null);
     setName('');
-    setSegment(segmentFilter !== 'All' ? segmentFilter : 'Nursery');
-    setCategory(selectedCategory !== 'All' ? selectedCategory : CATEGORIES[0] || '');
+    setSegment(defaultSeg);
+    setCategory(selectedCategory !== 'All' ? selectedCategory : defaultCat);
     setPrice('');
     setUnit('each');
     setGst('5%');
@@ -114,7 +211,7 @@ export default function ItemsScreen({ navigation }) {
     setEditing(it);
     setName(it.name || '');
     setSegment(it.segment || 'Nursery');
-    setCategory(it.category || CATEGORIES[0] || '');
+    setCategory(it.category || dynamicCategoryNames[0] || '');
     setPrice(it.price != null ? String(it.price) : '');
     setUnit(it.unit || 'each');
     setGst(it.gst || '0%');
@@ -178,6 +275,126 @@ export default function ItemsScreen({ navigation }) {
     } catch (e) {
       message.error('Could not delete product: ' + (e?.message || String(e)));
     }
+  }
+
+  function openAddCategory() {
+    setEditingCat(null);
+    setCatName('');
+    setCatSegment(catSegmentFilter !== 'All' ? catSegmentFilter : 'Nursery');
+    setCatIcon('leaf-outline');
+    setCatModalVisible(true);
+  }
+
+  function openEditCategory(cat) {
+    setEditingCat(cat);
+    setCatName(cat.name || '');
+    setCatSegment(cat.segment || 'Nursery');
+    setCatIcon(cat.icon || getCategoryIcon(cat.name)?.name || 'leaf-outline');
+    setCatModalVisible(true);
+  }
+
+  async function handleSaveCategory() {
+    const trimmedName = catName.trim();
+    if (!trimmedName) {
+      message.warning('Category name is required');
+      return;
+    }
+    const isEditing = Boolean(editingCat);
+    setCatSaving(true);
+    try {
+      await upsertCategory({
+        id: editingCat ? editingCat.id : undefined,
+        name: trimmedName,
+        segment: catSegment,
+        icon: catIcon || 'leaf-outline',
+      });
+      setCatModalVisible(false);
+      message.success(isEditing ? 'Category updated' : 'Category added');
+      await load(search, selectedCategory);
+      triggerRefresh();
+    } catch (e) {
+      message.error('Could not save category: ' + (e?.message || String(e)));
+    } finally {
+      setCatSaving(false);
+    }
+  }
+
+  async function handleDeleteCategory(cat) {
+    const ok = await confirmAction(
+      'Delete Category',
+      `Are you sure you want to delete "${cat.name}"?`
+    );
+    if (!ok) return;
+    try {
+      await deleteCategory(cat.id);
+      if (catModalVisible && editingCat?.id === cat.id) {
+        setCatModalVisible(false);
+      }
+      message.success('Category deleted');
+      await load(search, selectedCategory);
+      triggerRefresh();
+    } catch (e) {
+      message.error('Could not delete category: ' + (e?.message || String(e)));
+    }
+  }
+
+  function renderCategory({ item }) {
+    const seg = item.segment || 'Nursery';
+    const fallbackIcon = getCategoryIcon ? getCategoryIcon(item.name) : null;
+    const iconName = item.icon || fallbackIcon?.name || 'pricetag-outline';
+    const iconColor = fallbackIcon?.color || theme.primary;
+
+    return (
+      <View
+        style={[
+          styles.cardWrapper,
+          numColumns > 1 && styles.cardWrapperGrid,
+          numColumns > 1 && { maxWidth: gridItemMaxWidth },
+        ]}
+      >
+        <Card bodyStyle={styles.cardBody}>
+          <View style={styles.cardHeader}>
+            <View
+              style={[
+                styles.catIconBadge,
+                { backgroundColor: theme.primaryLight, borderColor: theme.border },
+              ]}
+            >
+              <Ionicons name={iconName} size={22} color={iconColor} />
+            </View>
+            <View style={styles.cardMain}>
+              <Text style={[styles.cardName, { color: theme.text }]} numberOfLines={1}>
+                {item.name}
+              </Text>
+              <View style={styles.catTagRow}>
+                <Tag color={seg === 'Fancy' ? '#7c3aed' : '#15803d'}>{seg}</Tag>
+              </View>
+            </View>
+            <View style={styles.catCardActions}>
+              <TouchableOpacity
+                accessibilityLabel={`Edit ${item.name}`}
+                style={[
+                  styles.catActionIconBtn,
+                  { backgroundColor: theme.bg, borderColor: theme.border },
+                ]}
+                onPress={() => openEditCategory(item)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="create-outline" size={16} color={theme.text} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityLabel={`Delete ${item.name}`}
+                style={[styles.catActionIconBtn, styles.catDeleteIconBtn]}
+                onPress={() => handleDeleteCategory(item)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <Ionicons name="trash-outline" size={16} color="#dc2626" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Card>
+      </View>
+    );
   }
 
   function renderItem({ item }) {
@@ -280,160 +497,230 @@ export default function ItemsScreen({ navigation }) {
     );
   }
 
-  const filterCategories = ['All', ...CATEGORIES];
-
   return (
     <View style={[styles.container, !isWide && styles.containerNarrow, { backgroundColor: theme.bg }]}>
       <View style={[styles.topBar, !isWide && styles.topBarNarrow]}>
-        {isWide ? (
-          <Text style={[styles.title, { color: theme.text }]}>Products</Text>
-        ) : null}
+        <View style={styles.topLeft}>
+          {isWide ? (
+            <Text style={[styles.title, { color: theme.text }]}>{activeTab}</Text>
+          ) : null}
+          <Segmented
+            options={TAB_OPTIONS}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
+        </View>
         <View style={styles.topActions}>
           <OnlineBadge />
-          <Button type="primary" onPress={openAdd}>
-            New
-          </Button>
+          {activeTab === 'Products' ? (
+            <Button type="primary" onPress={openAdd}>
+              New
+            </Button>
+          ) : (
+            <Button
+              type="primary"
+              icon={<Ionicons name="add" size={16} color="#ffffff" />}
+              onPress={openAddCategory}
+            >
+              New Category
+            </Button>
+          )}
         </View>
       </View>
 
-      <Card style={styles.summaryCard} bodyStyle={styles.summaryBar}>
-        <View style={styles.summaryStat}>
-          <Text style={[styles.summaryValue, { color: theme.primary }]}>
-            {filteredItems.length}
-          </Text>
-          <Text style={[styles.summaryLabel, { color: theme.muted }]} numberOfLines={1}>
-            Products
-          </Text>
-        </View>
-        <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
-        <View style={styles.summaryStat}>
-          <Text style={[styles.summaryValue, { color: theme.primary }]}>
-            {selectedCategory === 'All' && segmentFilter === 'All'
-              ? CATEGORIES.length
-              : activeCategoriesCount}
-          </Text>
-          <Text style={[styles.summaryLabel, { color: theme.muted }]} numberOfLines={1}>
-            Categories
-          </Text>
-        </View>
-      </Card>
+      {activeTab === 'Products' ? (
+        <>
+          <Card style={styles.summaryCard} bodyStyle={styles.summaryBar}>
+            <View style={styles.summaryStat}>
+              <Text style={[styles.summaryValue, { color: theme.primary }]}>
+                {filteredItems.length}
+              </Text>
+              <Text style={[styles.summaryLabel, { color: theme.muted }]} numberOfLines={1}>
+                Products
+              </Text>
+            </View>
+            <View style={[styles.summaryDivider, { backgroundColor: theme.border }]} />
+            <View style={styles.summaryStat}>
+              <Text style={[styles.summaryValue, { color: theme.primary }]}>
+                {selectedCategory === 'All' && segmentFilter === 'All'
+                  ? dynamicCategoryNames.length
+                  : activeCategoriesCount}
+              </Text>
+              <Text style={[styles.summaryLabel, { color: theme.muted }]} numberOfLines={1}>
+                Categories
+              </Text>
+            </View>
+          </Card>
 
-      <View style={styles.searchSegRow}>
-        <Input
-          style={styles.searchBar}
-          prefix={<Ionicons name="search-outline" size={16} color={theme.muted} />}
-          placeholder="Search products..."
-          value={search}
-          onChangeText={setSearch}
-          suffix={
-            search.length > 0 ? (
-              <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn}>
-                <Ionicons name="close" size={16} color={theme.muted} />
-              </TouchableOpacity>
-            ) : null
-          }
-        />
-
-        <View
-          style={[
-            styles.segGroup,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          {SEGMENT_FILTERS.map((seg) => {
-            const active = segmentFilter === seg;
-            return (
-              <TouchableOpacity
-                key={seg}
-                style={[
-                  styles.segPill,
-                  active && { backgroundColor: theme.primary },
-                ]}
-                onPress={() => setSegmentFilter(seg)}
-              >
-                <Text
-                  style={[
-                    styles.segPillText,
-                    { color: active ? '#ffffff' : theme.muted },
-                  ]}
-                >
-                  {seg}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
-      </View>
-
-      <View style={styles.pillsContainer}>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.pillsScroll}
-        >
-          {filterCategories.map((cat) => {
-            const active = selectedCategory === cat;
-            const catIcon =
-              cat === 'All'
-                ? { name: 'sparkles-outline', color: theme.primary }
-                : getCategoryIcon
-                  ? getCategoryIcon(cat)
-                  : { name: 'leaf-outline', color: theme.primary };
-            return (
-              <TouchableOpacity
-                key={cat}
-                style={[
-                  styles.filterPill,
-                  { backgroundColor: theme.surface, borderColor: theme.border },
-                  active && {
-                    backgroundColor: theme.primary,
-                    borderColor: theme.primary,
-                  },
-                ]}
-                onPress={() => setSelectedCategory(cat)}
-              >
-                <Ionicons
-                  name={catIcon.name || 'leaf-outline'}
-                  size={13}
-                  color={active ? '#ffffff' : catIcon.color || theme.muted}
-                />
-                <Text
-                  style={[
-                    styles.filterPillText,
-                    { color: theme.text },
-                    active && styles.filterPillTextActive,
-                  ]}
-                >
-                  {cat}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {loading ? (
-        <View style={styles.centerState}>
-          <ActivityIndicator size="large" color={theme.primary} />
-        </View>
-      ) : (
-        <FlatList
-          key={`items-cols-${numColumns}`}
-          data={filteredItems}
-          keyExtractor={(it) => it.id}
-          numColumns={numColumns}
-          renderItem={renderItem}
-          contentContainerStyle={[
-            styles.listContent,
-            numColumns > 1 && styles.listContentGrid,
-          ]}
-          ListEmptyComponent={
-            <Empty
-              icon={<Ionicons name="leaf-outline" size={34} color={theme.muted} />}
-              description="No products"
+          <View style={styles.searchSegRow}>
+            <Input
+              style={styles.searchBar}
+              prefix={<Ionicons name="search-outline" size={16} color={theme.muted} />}
+              placeholder="Search products..."
+              value={search}
+              onChangeText={setSearch}
+              suffix={
+                search.length > 0 ? (
+                  <TouchableOpacity onPress={() => setSearch('')} style={styles.clearBtn}>
+                    <Ionicons name="close" size={16} color={theme.muted} />
+                  </TouchableOpacity>
+                ) : null
+              }
             />
-          }
-        />
+
+            <View
+              style={[
+                styles.segGroup,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
+              {SEGMENT_FILTERS.map((seg) => {
+                const active = segmentFilter === seg;
+                return (
+                  <TouchableOpacity
+                    key={seg}
+                    style={[
+                      styles.segPill,
+                      active && { backgroundColor: theme.primary },
+                    ]}
+                    onPress={() => setSegmentFilter(seg)}
+                  >
+                    <Text
+                      style={[
+                        styles.segPillText,
+                        { color: active ? '#ffffff' : theme.muted },
+                      ]}
+                    >
+                      {seg}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.pillsContainer}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.pillsScroll}
+            >
+              {filterCategories.map((cat) => {
+                const active = selectedCategory === cat;
+                const matchedCat = categories.find((c) => c.name === cat);
+                const catIcon =
+                  cat === 'All'
+                    ? { name: 'sparkles-outline', color: theme.primary }
+                    : matchedCat?.icon
+                      ? { name: matchedCat.icon, color: theme.primary }
+                      : getCategoryIcon
+                        ? getCategoryIcon(cat)
+                        : { name: 'leaf-outline', color: theme.primary };
+                return (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[
+                      styles.filterPill,
+                      { backgroundColor: theme.surface, borderColor: theme.border },
+                      active && {
+                        backgroundColor: theme.primary,
+                        borderColor: theme.primary,
+                      },
+                    ]}
+                    onPress={() => setSelectedCategory(cat)}
+                  >
+                    <Ionicons
+                      name={catIcon.name || 'leaf-outline'}
+                      size={13}
+                      color={active ? '#ffffff' : catIcon.color || theme.muted}
+                    />
+                    <Text
+                      style={[
+                        styles.filterPillText,
+                        { color: theme.text },
+                        active && styles.filterPillTextActive,
+                      ]}
+                    >
+                      {cat}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+
+          {loading ? (
+            <View style={styles.centerState}>
+              <ActivityIndicator size="large" color={theme.primary} />
+            </View>
+          ) : (
+            <FlatList
+              key={`items-cols-${numColumns}`}
+              data={filteredItems}
+              keyExtractor={(it) => it.id}
+              numColumns={numColumns}
+              renderItem={renderItem}
+              contentContainerStyle={[
+                styles.listContent,
+                numColumns > 1 && styles.listContentGrid,
+              ]}
+              ListEmptyComponent={
+                <Empty
+                  icon={<Ionicons name="leaf-outline" size={34} color={theme.muted} />}
+                  description="No products"
+                />
+              }
+            />
+          )}
+        </>
+      ) : (
+        <>
+          <View style={styles.catFilterBar}>
+            <Input
+              style={styles.catSearchBar}
+              prefix={<Ionicons name="search-outline" size={16} color={theme.muted} />}
+              placeholder="Search categories..."
+              value={catSearch}
+              onChangeText={setCatSearch}
+              suffix={
+                catSearch.length > 0 ? (
+                  <TouchableOpacity onPress={() => setCatSearch('')} style={styles.clearBtn}>
+                    <Ionicons name="close" size={16} color={theme.muted} />
+                  </TouchableOpacity>
+                ) : null
+              }
+            />
+            <Segmented
+              options={SEGMENT_FILTERS}
+              value={catSegmentFilter}
+              onChange={setCatSegmentFilter}
+            />
+          </View>
+
+          {loading ? (
+            <View style={styles.centerState}>
+              <ActivityIndicator size="large" color={theme.primary} />
+            </View>
+          ) : (
+            <FlatList
+              key={`categories-cols-${numColumns}`}
+              data={filteredCategories}
+              keyExtractor={(c) => String(c.id)}
+              numColumns={numColumns}
+              renderItem={renderCategory}
+              contentContainerStyle={[
+                styles.listContent,
+                numColumns > 1 && styles.listContentGrid,
+              ]}
+              ListEmptyComponent={
+                <Empty
+                  icon={<Ionicons name="pricetags-outline" size={36} color={theme.muted} />}
+                  description="No categories found"
+                />
+              }
+            />
+          )}
+        </>
       )}
 
       <Modal
@@ -496,7 +783,16 @@ export default function ItemsScreen({ navigation }) {
                         borderColor: theme.primary,
                       },
                     ]}
-                    onPress={() => setSegment(seg)}
+                    onPress={() => {
+                      setSegment(seg);
+                      const segCats = categories
+                        .filter((c) => (c.segment || 'Nursery') === seg)
+                        .map((c) => c.name)
+                        .filter(Boolean);
+                      if (segCats.length > 0 && !segCats.includes(category)) {
+                        setCategory(segCats[0]);
+                      }
+                    }}
                   >
                     <Ionicons
                       name={seg === 'Fancy' ? 'sparkles-outline' : 'leaf-outline'}
@@ -518,46 +814,14 @@ export default function ItemsScreen({ navigation }) {
             </View>
           </View>
 
-          <View>
-            <Text style={[styles.fieldLabel, { color: theme.text }]}>Category</Text>
-            <View style={styles.optionRow}>
-              {CATEGORIES.map((cat) => {
-                const active = category === cat;
-                const catIcon = getCategoryIcon
-                  ? getCategoryIcon(cat)
-                  : { name: 'leaf-outline', color: theme.primary };
-                return (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[
-                      styles.optionPill,
-                      { backgroundColor: theme.bg, borderColor: theme.border },
-                      active && {
-                        backgroundColor: theme.primaryLight,
-                        borderColor: theme.primary,
-                      },
-                    ]}
-                    onPress={() => setCategory(cat)}
-                  >
-                    <Ionicons
-                      name={catIcon.name || 'leaf-outline'}
-                      size={13}
-                      color={active ? theme.primary : catIcon.color || theme.muted}
-                    />
-                    <Text
-                      style={[
-                        styles.optionPillText,
-                        { color: theme.muted },
-                        active && { color: theme.primary },
-                      ]}
-                    >
-                      {cat}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
+          <Select
+            label="Category"
+            value={category}
+            options={filteredCategoryOptions}
+            placeholder="Select category"
+            onChange={(val) => setCategory(val)}
+            searchable
+          />
 
           <View style={[styles.twoColRow, isNarrowModal && styles.twoColRowStacked]}>
             <View style={isNarrowModal ? styles.fullCol : styles.halfCol}>
@@ -661,6 +925,61 @@ export default function ItemsScreen({ navigation }) {
           />
         </View>
       </Modal>
+
+      <Modal
+        open={catModalVisible}
+        title={editingCat ? 'Edit Category' : 'New Category'}
+        onClose={() => setCatModalVisible(false)}
+        width={460}
+        footer={
+          <View style={styles.modalFooterRow}>
+            {editingCat ? (
+              <Button
+                type="danger"
+                onPress={() => handleDeleteCategory(editingCat)}
+                disabled={catSaving}
+              >
+                Delete
+              </Button>
+            ) : (
+              <View />
+            )}
+            <View style={styles.modalRightBtns}>
+              <Button onPress={() => setCatModalVisible(false)} disabled={catSaving}>
+                Cancel
+              </Button>
+              <Button type="primary" loading={catSaving} onPress={handleSaveCategory}>
+                {catSaving ? 'Saving...' : 'Save'}
+              </Button>
+            </View>
+          </View>
+        }
+      >
+        <View style={styles.modalForm}>
+          <Input
+            label="Name *"
+            placeholder="e.g. Flowering Plants"
+            value={catName}
+            onChangeText={setCatName}
+          />
+          <View style={styles.catFieldGroup}>
+            <Text style={[styles.catFieldLabel, { color: theme.text }]}>Segment</Text>
+            <Segmented
+              options={SEGMENT_OPTIONS}
+              value={catSegment}
+              onChange={setCatSegment}
+              block
+            />
+          </View>
+          <Select
+            label="Icon"
+            value={catIcon}
+            options={ICON_OPTIONS}
+            placeholder="Select icon"
+            onChange={setCatIcon}
+          />
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -677,8 +996,15 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   topBarNarrow: {
-    justifyContent: 'flex-end',
+    justifyContent: 'space-between',
     marginBottom: 8,
+  },
+  topLeft: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
+    flexShrink: 1,
   },
   title: { fontSize: 22, fontWeight: '700', color: '#1e293b', flexShrink: 1 },
   topActions: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0 },
@@ -845,4 +1171,38 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   modalRightBtns: { flexDirection: 'row', gap: 8 },
+
+  catFilterBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 14,
+  },
+  catSearchBar: { flex: 1, minWidth: 200 },
+  catIconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  catTagRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
+  catCardActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  catActionIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catDeleteIconBtn: {
+    backgroundColor: '#fef2f2',
+    borderColor: '#fecaca',
+  },
+  catFieldGroup: { gap: 6 },
+  catFieldLabel: { fontSize: 13, fontWeight: '600' },
 });

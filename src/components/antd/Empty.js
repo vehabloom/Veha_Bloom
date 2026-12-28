@@ -26,7 +26,7 @@ export default function Empty({
 
       {description !== null && description !== undefined ? (
         typeof description === 'string' || typeof description === 'number' ? (
-          <Text style={[styles.description, { color: theme.muted }]}>
+          <Text style={[styles.description, { color: theme.muted, fontFamily: theme.fontFamily }]}>
             {description}
           </Text>
         ) : (

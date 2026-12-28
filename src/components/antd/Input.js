@@ -45,7 +45,7 @@ const Input = React.forwardRef(function Input(
     <View style={[styles.wrapper, style]}>
       {label !== undefined && label !== null ? (
         typeof label === 'string' || typeof label === 'number' ? (
-          <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+          <Text style={[styles.label, { color: theme.text, fontFamily: theme.fontFamily }]}>{label}</Text>
         ) : (
           <View style={styles.labelNode}>{label}</View>
         )
@@ -71,7 +71,7 @@ const Input = React.forwardRef(function Input(
         {prefix !== undefined && prefix !== null ? (
           <View style={[styles.affix, multiline ? styles.affixMultiline : null]}>
             {typeof prefix === 'string' || typeof prefix === 'number' ? (
-              <Text style={[styles.affixText, { color: theme.muted }]}>{prefix}</Text>
+              <Text style={[styles.affixText, { color: theme.muted, fontFamily: theme.fontFamily }]}>{prefix}</Text>
             ) : (
               prefix
             )}
@@ -89,7 +89,7 @@ const Input = React.forwardRef(function Input(
           style={[
             styles.input,
             compact && !multiline ? styles.inputCompact : null,
-            { color: theme.text },
+            { color: theme.text, fontFamily: theme.fontFamily },
             multiline ? styles.multilineInput : null,
             Platform.OS === 'web' ? { outlineStyle: 'none' } : null,
             inputStyle,
@@ -99,7 +99,7 @@ const Input = React.forwardRef(function Input(
         {suffix !== undefined && suffix !== null ? (
           <View style={[styles.affix, multiline ? styles.affixMultiline : null]}>
             {typeof suffix === 'string' || typeof suffix === 'number' ? (
-              <Text style={[styles.affixText, { color: theme.muted }]}>{suffix}</Text>
+              <Text style={[styles.affixText, { color: theme.muted, fontFamily: theme.fontFamily }]}>{suffix}</Text>
             ) : (
               suffix
             )}
@@ -108,7 +108,7 @@ const Input = React.forwardRef(function Input(
       </View>
 
       {error ? (
-        <Text style={[styles.errorText, { color: dangerPalette.text }]}>{error}</Text>
+        <Text style={[styles.errorText, { color: dangerPalette.text, fontFamily: theme.fontFamily }]}>{error}</Text>
       ) : null}
     </View>
   );

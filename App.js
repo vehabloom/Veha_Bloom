@@ -659,6 +659,7 @@ function AppContent() {
 }
 
 const FONT_LINK_ID = 'veha-google-fonts';
+const FONT_STYLE_ID = 'veha-font-override';
 const GOOGLE_FONTS_HREF =
   'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Poppins:wght@500;600;700&display=swap';
 
@@ -671,6 +672,21 @@ export default function App() {
         link.rel = 'stylesheet';
         link.href = GOOGLE_FONTS_HREF;
         document.head.appendChild(link);
+      }
+      if (!document.getElementById(FONT_STYLE_ID)) {
+        const style = document.createElement('style');
+        style.id = FONT_STYLE_ID;
+        style.textContent = `
+html, body, input, textarea, select, button {
+  font-family: "Plus Jakarta Sans", Poppins, -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+div[dir="auto"]:not([style*="font-family"]) {
+  font-family: "Plus Jakarta Sans", Poppins, -apple-system, BlinkMacSystemFont, sans-serif !important;
+}
+`.trim();
+        document.head.appendChild(style);
       }
       if (document.body) {
         document.body.style.fontFamily =

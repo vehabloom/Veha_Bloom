@@ -94,7 +94,12 @@ export default function Button({
         ) : icon ? (
           <View style={styles.iconWrap}>
             {typeof icon === 'string' ? (
-              <Text style={[styles.iconText, { color: textColor, fontSize: metrics.fontSize }]}>
+              <Text
+                style={[
+                  styles.iconText,
+                  { color: textColor, fontSize: metrics.fontSize, fontFamily: theme.fontFamily },
+                ]}
+              >
                 {icon}
               </Text>
             ) : (
@@ -108,7 +113,7 @@ export default function Button({
               numberOfLines={1}
               style={[
                 styles.label,
-                { color: textColor, fontSize: metrics.fontSize },
+                { color: textColor, fontSize: metrics.fontSize, fontFamily: theme.fontFamily },
                 textStyle,
               ]}
             >

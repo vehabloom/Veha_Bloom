@@ -68,7 +68,10 @@ export default function Modal({
             <View style={[styles.header, { borderBottomColor: theme.border }]}>
               <View style={styles.titleWrap}>
                 {typeof title === 'string' || typeof title === 'number' ? (
-                  <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+                  <Text
+                    style={[styles.title, { color: theme.text, fontFamily: theme.brandFontFamily }]}
+                    numberOfLines={1}
+                  >
                     {title}
                   </Text>
                 ) : (
@@ -91,7 +94,7 @@ export default function Modal({
                       : null,
                   ]}
                 >
-                  <Text style={[styles.closeIcon, { color: theme.muted }]}>✕</Text>
+                  <Text style={[styles.closeIcon, { color: theme.muted, fontFamily: theme.fontFamily }]}>✕</Text>
                 </Pressable>
               ) : null}
             </View>

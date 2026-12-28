@@ -2,6 +2,7 @@ import { uid } from '../utils';
 import {
   SEED_ITEMS,
   SEED_CUSTOMERS,
+  SEED_CATEGORIES,
   CATEGORIES,
   NURSERY_CATEGORIES,
   FANCY_CATEGORIES,
@@ -16,6 +17,7 @@ import {
 export {
   SEED_ITEMS,
   SEED_CUSTOMERS,
+  SEED_CATEGORIES,
   CATEGORIES,
   NURSERY_CATEGORIES,
   FANCY_CATEGORIES,
@@ -151,6 +153,21 @@ export async function initDb() {
       writeTable('stock_entries', []);
     }
   }
+
+  const existingCategories = readTable('categories');
+  if (existingCategories.length === 0) {
+    const now = Date.now();
+    writeTable(
+      'categories',
+      SEED_CATEGORIES.map((cat) => ({
+        ...cat,
+        segment: cat.segment || 'Nursery',
+        icon: cat.icon || '',
+        updated_at: now,
+        synced: 0,
+      }))
+    );
+  }
 }
 
 // ---------- customers ----------
@@ -255,6 +272,45 @@ export const saveItem = upsertItem;
 export async function deleteItem(id) {
   const list = readTable('items').filter((it) => it.id !== id);
   writeTable('items', list);
+}
+
+// ---------- categories ----------
+export async function listCategories(search = '', segment = '') {
+  const q = String(search || '').trim().toLowerCase();
+  const seg = String(segment || '').trim();
+  const list = readTable('categories');
+  const filtered = list.filter((cat) => {
+    if (seg && seg !== 'All' && (cat.segment || 'Nursery') !== seg) return false;
+    if (!q) return true;
+    return (cat.name || '').toLowerCase().includes(q);
+  });
+  return [...filtered].sort((a, b) =>
+    (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
+  );
+}
+
+export async function upsertCategory(cat) {
+  const now = Date.now();
+  const list = readTable('categories');
+  const id = cat.id || uid();
+  const record = {
+    id,
+    name: String(cat.name || '').trim(),
+    segment: cat.segment || 'Nursery',
+    icon: cat.icon || '',
+    updated_at: now,
+    synced: 0,
+  };
+  const idx = list.findIndex((r) => r.id === id);
+  if (idx >= 0) list[idx] = record;
+  else list.push(record);
+  writeTable('categories', list);
+  return record;
+}
+
+export async function deleteCategory(id) {
+  const list = readTable('categories').filter((c) => c.id !== id);
+  writeTable('categories', list);
 }
 
 // ---------- stock_entries ----------
@@ -515,6 +571,7 @@ export async function resetLocalDb() {
     localStorage.removeItem(`${NAMESPACE}:bills`);
     localStorage.removeItem(`${NAMESPACE}:bill_items`);
     localStorage.removeItem(`${NAMESPACE}:stock_entries`);
+    localStorage.removeItem(`${NAMESPACE}:categories`);
     localStorage.removeItem(`${NAMESPACE}:sync_meta`);
   }
   await initDb();

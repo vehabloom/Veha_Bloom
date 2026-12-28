@@ -75,6 +75,7 @@ export default function Segmented({
                   {
                     color: active ? theme.text : theme.muted,
                     fontWeight: active ? '600' : '500',
+                    fontFamily: theme.fontFamily,
                   },
                 ]}
               >
